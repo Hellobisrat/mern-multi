@@ -1,0 +1,53 @@
+name: Deploy MERN App to Minikube
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: self-hosted
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'latest'
+
+      - name: Create kubeconfig file
+        run: |
+          echo "${{ secrets.KUBECONFIG_DATA }}" > $HOME/.kube/config
+
+      - name: Build frontend image
+        run: |
+          minikube image build -t frontend-image:v4 ./frontend
+
+      - name: Build backend image
+        run: |
+          minikube image build -t backend-image:v4 ./backend
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f ./frontend/deployment.yaml
+          kubectl apply -f ./frontend/service.yaml
+          kubectl apply -f ./backend/deployment.yaml
+          kubectl apply -f ./backend/service.yaml
+          kubectl apply -f ./mongo/deployment.yaml
+          kubectl apply -f ./mongo/service.yaml
+          kubectl apply -f ./ingress.yaml
+
+      - name: Wait for pods to be ready
+        run: |
+          kubectl wait --for=condition=ready pod -l app=frontend --timeout=60s
+          kubectl wait --for=condition=ready pod -l app=backend --timeout=60s
+
+      - name: Test service URLs
+        run: |
+          echo "Frontend:"
+          curl http://localhost/
+          echo "Backend:"
+          curl http://localhost/api/posts
